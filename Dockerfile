@@ -1,8 +1,29 @@
 FROM node:22-alpine
-RUN apk add --no-cache openssl
+
 WORKDIR /app
+
+# Системные зависимости
+RUN apk add --no-cache \
+    openssl \
+    libc6-compat \
+    python3 \
+    make \
+    g++
+
+# Кэширование зависимостей
 COPY package*.json ./
 RUN npm ci
+
+# Prisma
+COPY prisma ./prisma
+RUN npx prisma generate
+
+# Остальной проект
 COPY . .
-RUN npx prisma generate && npm run build
-CMD ["sh", "-c", "npx prisma db push && node dist/main"]
+
+# Режим разработки
+ENV NODE_ENV=development
+
+EXPOSE 4000
+
+CMD ["sh", "-c", "npx prisma db push && npm run start:dev"]
