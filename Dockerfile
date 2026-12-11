@@ -16,6 +16,7 @@ RUN npm ci
 
 # Prisma
 COPY prisma ./prisma
+COPY prisma.config.ts ./
 RUN npx prisma generate
 
 # Остальной проект

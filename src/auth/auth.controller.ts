@@ -14,7 +14,7 @@ import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsString, MaxLength, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
-import type { Role } from '../generated/prisma/client';
+import type { Role } from '@prisma/client';
 import { PrismaService, RedisService } from '../infra/infra.module';
 
 const TTL = 7 * 24 * 3600; // seconds
