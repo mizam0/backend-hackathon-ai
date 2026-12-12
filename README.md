@@ -1,98 +1,41 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# 180% — бэкенд
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Платформа сводит бизнес и IT-специалистов для внедрения ИИ: ИИ-брифы, подбор исполнителя, эскроу, сдача работы, обучение, админка.
+NestJS 11, Prisma 7, PostgreSQL, Redis + BullMQ, S3, ClamAV.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+## Запуск
 
 ```bash
-$ npm install
+cp .env.example .env      # заполнить SMTP_*, STORAGE_*, LLM_*
+docker compose up --build # db, redis, clamav, backend
 ```
 
-## Compile and run the project
+Контейнер сам выполняет `prisma migrate deploy` и сидер (навыки и админ из `ADMIN_LOGIN` / `ADMIN_PASSWORD`).
+Swagger: `http://localhost:4000/api/docs`.
 
-```bash
-# development
-$ npm run start
+Локально без docker: `npm i`, `npx prisma migrate deploy`, `npm run seed`, `npm run start:dev`.
+Новая миграция после правки схемы: `npm run migrate:dev -- --name <имя>`.
 
-# watch mode
-$ npm run start:dev
+## Структура
 
-# production mode
-$ npm run start:prod
-```
+- `prisma/schema/*.prisma` — схема БД, `prisma/migrations` — миграции, `prisma/seed.ts` — сидер.
+- `src/config/app.config.ts` — все бизнес-константы (комиссия, таймеры, коэффициенты, штрафы). Переопределяются через `.env`.
+- Инфраструктурные модули (глобальные): `prisma`, `redis`, `queue`, `mail`, `storage`, `llm`, `auth`.
+- Доменные модули: `users`, `skills`, `specialist-briefs`, `business-briefs`, `verification`, `matching`, `discipline`, `assignments`, `orders`, `payments`, `deliveries`, `training`, `reviews`, `admin`, `timers`, `workflow`.
 
-## Run tests
+## Жизненный цикл заказа
 
-```bash
-# unit tests
-$ npm run test
+1. Бизнес проходит бриф → ИИ даёт 2–3 решения → выбор решения создаёт условия заказа (`POST /orders/:id/solution`).
+2. Подбор (`matching`): фильтр по бану, занятости, навыкам и под-отрезку коэффициента → score `0.6·x1 + 0.3·x2 + 0.1·x3` → топ-5 → ИИ выбирает одного.
+3. Исполнителю 24 ч на ответ, 6 ч на оспаривание цены/срока. Молчание или отказ — следующий кандидат, максимум 5 попыток, затем `NEEDS_ADMIN`.
+4. Бизнес оплачивает заказ (`POST /orders/:id/pay`, сейчас эмуляция через `FakeGateway`), 12 ч + 12 ч, затем заказ закрывается без санкций для исполнителя.
+5. Сдача: presigned PUT в S3 → ClamAV → ИИ-проверка по ТЗ → приёмка бизнесом → выплата → обучение (если выбрано) → завершение.
 
-# e2e tests
-$ npm run test:e2e
+Все отложенные события (24 ч, 6 ч, 12 ч, дедлайны) — отложенные задачи BullMQ, письма тоже идут через очередь (коды входа — сразу).
 
-# test coverage
-$ npm run test:cov
-```
+## Что нужно настроить вручную
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+- Ключи трёх ИИ-ролей: `LLM_BUSINESS_*`, `LLM_SPECIALIST_*`, `LLM_MODERATION_*`. Без ключа ИИ-эндпоинты отвечают 503.
+- SMTP и S3: бакет и ключи.
+- Для продакшена: `COOKIE_SECURE=true`, свой `JWT_SECRET`, реальный платёжный шлюз вместо `FakeGateway` (`src/payments/payment-gateway.ts`).
+- По ТЗ данные бизнеса должна обрабатывать локальная нейросеть: OpenRouter используется как временное решение, адрес меняется через `LLM_*_BASE_URL`.

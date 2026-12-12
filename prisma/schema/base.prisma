@@ -1,0 +1,135 @@
+generator client {
+    provider = "prisma-client-js"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+// Общие enum'ы
+
+enum Role {
+    BUSINESS
+    SPECIALIST
+}
+
+// Только для отображения на фронте
+enum SpecialistType {
+    INDIVIDUAL
+    COMPANY
+}
+
+// Допустимые правовые формы (физлица не принимаем — выплатить нельзя)
+enum LegalForm {
+    SELF_EMPLOYED
+    SOLE_PROPRIETOR
+    LLC
+    JSC
+}
+
+enum VerificationStatus {
+    NONE
+    PENDING
+    APPROVED
+    REJECTED
+}
+
+enum BriefStatus {
+    DRAFT
+    QUESTIONS_READY
+    ANALYZING
+    COMPLETED
+    FAILED
+}
+
+enum OrderStatus {
+    SOLUTIONS_PENDING
+    SEARCHING
+    AWAITING_SPECIALIST
+    PRICE_REVIEW
+    AWAITING_BUSINESS_CONFIRM
+    AWAITING_PAYMENT
+    PAYMENT_OVERDUE
+    PAUSED
+    IN_PROGRESS
+    DELIVERY_CHECK
+    AWAITING_BUSINESS_REVIEW
+    REVISION
+    DISPUTED
+    TRAINING
+    COMPLETED
+    NEEDS_ADMIN
+    CANCELLED
+}
+
+enum AssignmentStatus {
+    OFFERED
+    ACCEPTED
+    DECLINED
+    SKIPPED
+    DISPUTING
+    EXPIRED
+    CANCELLED
+    REPLACED
+}
+
+enum DisputeStatus {
+    PENDING
+    ADJUSTED
+    REJECTED
+}
+
+enum EscrowStatus {
+    CREATED
+    HELD
+    RELEASED
+    REFUNDED
+}
+
+enum TxType {
+    DEPOSIT
+    PAYOUT
+    COMMISSION
+    PENALTY
+    COMPENSATION
+    REFUND
+}
+
+enum DeliveryStatus {
+    UPLOADING
+    SCANNING
+    INFECTED
+    AI_CHECK
+    AI_FAILED
+    READY_FOR_BUSINESS
+    ACCEPTED
+    REJECTED
+}
+
+enum DisciplineType {
+    SKIP
+    REFUSAL
+    DEADLINE_MISSED
+    WARN
+    BAN
+    UNBAN
+    AI_FAIL
+}
+
+enum AppealStatus {
+    PENDING
+    APPROVED
+    REJECTED
+}
+
+enum TrainingStatus {
+    PENDING
+    IN_PROGRESS
+    DONE
+}
+
+enum LlmRole {
+    BUSINESS
+    SPECIALIST
+    MODERATION
+}

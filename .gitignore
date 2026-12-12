@@ -4,6 +4,7 @@
 /build
 /src/generated
 .env*
+!.env.example
 
 # Logs
 logs

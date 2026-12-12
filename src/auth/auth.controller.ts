@@ -1,115 +1,110 @@
 import {
     Body,
-    ConflictException,
     Controller,
+    Get,
     HttpCode,
     Post,
     Req,
     Res,
-    UnauthorizedException,
 } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcryptjs';
-import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { createHash, randomBytes } from 'node:crypto';
-import type { Role } from '@prisma/client';
-import { PrismaService, RedisService } from '../infra/infra.module';
+import { Auth, Me } from './auth.decorators';
+import {
+    AdminLoginDto,
+    EmailDto,
+    PasswordLoginDto,
+    QuickStartDto,
+    SetPasswordDto,
+    VerifyCodeDto,
+} from './auth.dto';
+import { AuthService } from './auth.service';
+import type { AuthPayload } from './auth.types';
 
-const TTL = 7 * 24 * 3600; // seconds
-const key = (token: string) =>
-    `refresh:${createHash('sha256').update(token).digest('hex')}`;
-
-class LoginDto {
-    @Transform(({ value }) => String(value).trim().toLowerCase())
-    @IsEmail()
-    email!: string;
-    @IsString() @MinLength(8) @MaxLength(72) password!: string;
-}
-class RegisterDto extends LoginDto {
-    @IsString() @MinLength(1) @MaxLength(100) name!: string;
-    @IsIn(['business', 'specialist']) role!: Role;
-}
-
+@ApiTags('Авторизация')
 @Controller('auth')
 export class AuthController {
-    constructor(
-        private prisma: PrismaService,
-        private redis: RedisService,
-        private jwt: JwtService,
-    ) {}
+    constructor(private auth: AuthService) {}
 
-    @Post('register')
-    async register(
-        @Body() { password, ...dto }: RegisterDto,
+    @Post('quick-start')
+    @HttpCode(200)
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    @ApiOperation({ summary: 'Тихая регистрация по email (короткая сессия)' })
+    quickStart(
+        @Body() dto: QuickStartDto,
         @Res({ passthrough: true }) res: Response,
     ) {
-        if (await this.prisma.user.findUnique({ where: { email: dto.email } }))
-            throw new ConflictException('Email уже занят');
-        const user = await this.prisma.user.create({
-            data: { ...dto, passwordHash: await bcrypt.hash(password, 10) },
-        });
-        return this.signIn(user.id, res);
+        return this.auth.quickStart(dto, res);
+    }
+
+    @Post('code/request')
+    @HttpCode(200)
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    @ApiOperation({ summary: 'Отправить код входа на почту' })
+    requestCode(@Body() dto: EmailDto) {
+        return this.auth.requestCode(dto.email);
+    }
+
+    @Post('code/verify')
+    @HttpCode(200)
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @ApiOperation({ summary: 'Войти / подтвердить почту по коду' })
+    verifyCode(
+        @Body() dto: VerifyCodeDto,
+        @Res({ passthrough: true }) res: Response,
+    ) {
+        return this.auth.verifyCode(dto, res);
     }
 
     @Post('login')
     @HttpCode(200)
-    async login(
-        @Body() dto: LoginDto,
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
+    @ApiOperation({ summary: 'Вход по паролю (если задан в профиле)' })
+    login(
+        @Body() dto: PasswordLoginDto,
         @Res({ passthrough: true }) res: Response,
     ) {
-        const user = await this.prisma.user.findUnique({
-            where: { email: dto.email },
-        });
-        if (!user || !(await bcrypt.compare(dto.password, user.passwordHash)))
-            throw new UnauthorizedException('Неверный email или пароль');
-        return this.signIn(user.id, res);
+        return this.auth.loginPassword(dto, res);
+    }
+
+    @Post('password')
+    @HttpCode(200)
+    @Auth()
+    @ApiOperation({ summary: 'Задать пароль' })
+    setPassword(@Me() me: AuthPayload, @Body() dto: SetPasswordDto) {
+        return this.auth.setPassword(me.sub, dto.password);
+    }
+
+    @Post('admin/login')
+    @HttpCode(200)
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    @ApiOperation({ summary: 'Вход администратора' })
+    adminLogin(
+        @Body() dto: AdminLoginDto,
+        @Res({ passthrough: true }) res: Response,
+    ) {
+        return this.auth.adminLogin(dto, res);
     }
 
     @Post('refresh')
     @HttpCode(200)
-    async refresh(
-        @Req() req: Request,
-        @Res({ passthrough: true }) res: Response,
-    ) {
-        const token: string | undefined = String(req.cookies?.refresh);
-        // GETDEL: each refresh token works only once (rotation)
-        const userId = token ? await this.redis.getdel(key(token)) : null;
-        if (!userId) throw new UnauthorizedException();
-        return this.signIn(userId, res);
+    @ApiOperation({ summary: 'Обновить сессию' })
+    refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+        return this.auth.refresh(req, res);
     }
 
     @Post('logout')
     @HttpCode(200)
-    async logout(
-        @Req() req: Request,
-        @Res({ passthrough: true }) res: Response,
-    ) {
-        if (req.cookies?.refresh)
-            await this.redis.del(key(String(req.cookies.refresh)));
-        res.clearCookie('token');
-        res.clearCookie('refresh', { path: '/api/auth' });
-        return { ok: true };
+    @ApiOperation({ summary: 'Выйти' })
+    logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+        return this.auth.logout(req, res);
     }
 
-    private async signIn(sub: string, res: Response) {
-        const refresh = randomBytes(32).toString('hex');
-        await this.redis.set(key(refresh), sub, 'EX', TTL);
-        const cookie = {
-            httpOnly: true,
-            sameSite: 'lax' as const,
-            secure: process.env.COOKIE_SECURE === 'true',
-        };
-        res.cookie('token', await this.jwt.signAsync({ sub }), {
-            ...cookie,
-            maxAge: 15 * 60 * 1000,
-        });
-        res.cookie('refresh', refresh, {
-            ...cookie,
-            path: '/api/auth',
-            maxAge: TTL * 1000,
-        });
-        return { ok: true };
+    @Get('me')
+    @Auth([], { allowShort: true })
+    @ApiOperation({ summary: 'Текущий аккаунт' })
+    me(@Me() me: AuthPayload) {
+        return this.auth.me(me);
     }
 }

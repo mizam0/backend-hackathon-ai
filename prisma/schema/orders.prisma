@@ -1,0 +1,253 @@
+model Order {
+    id                  String      @id @default(uuid())
+    businessId          String
+    briefId             String      @unique
+    solutionId          String?
+    specialistId        String?
+    status              OrderStatus @default(SOLUTIONS_PENDING)
+    title               String?
+    technicalSpec       String?
+    difficulty          Float?
+    rangeFrom           Float?
+    rangeTo             Float?
+    subFrom             Float?
+    subTo               Float?
+    skillSlugs          String[]
+    // Деньги: price — сколько платит бизнес, specialistAmount — сколько получит разработчик
+    price               Decimal?    @db.Decimal(12, 2)
+    commissionRate      Float       @default(0.2)
+    specialistAmount    Decimal?    @db.Decimal(12, 2)
+    deadlineDays        Int?
+    // Обучение
+    needTraining        Boolean     @default(false)
+    traineeName         String?
+    traineePhone        String?
+    // Сроки
+    paymentDueAt        DateTime?
+    paymentGraceUntil   DateTime?
+    paidAt              DateTime?
+    startedAt           DateTime?
+    deadlineAt          DateTime?
+    deadlineWarnedAt    DateTime?
+    deliveredAt         DateTime?
+    escalatedAt         DateTime?
+    confirmUntil        DateTime?
+    trainingSurcharge   Decimal     @default(0) @db.Decimal(12, 2)
+    completedAt         DateTime?
+    // Счётчики попыток
+    searchAttempts      Int         @default(0)
+    aiFailCount         Int         @default(0)
+    businessRejectCount Int         @default(0)
+    // Просрочка: процент удержания от выплаты разработчику
+    latePenaltyPercent  Float       @default(0)
+    adminNote           String?
+    createdAt           DateTime    @default(now())
+    updatedAt           DateTime    @updatedAt
+
+    business     BusinessProfile    @relation(fields: [businessId], references: [id])
+    specialist   SpecialistProfile? @relation(fields: [specialistId], references: [id])
+    brief        BusinessBrief      @relation(fields: [briefId], references: [id])
+    assignments  Assignment[]
+    deliveries   Delivery[]
+    escrow       Escrow?
+    transactions Transaction[]
+    training     TrainingRequest?
+    review       Review?
+    disputes     PriceDispute[]
+    events       OrderEvent[]
+
+    @@index([businessId, status])
+    @@index([specialistId, status])
+    @@index([status, deadlineAt])
+}
+
+// Предложение заказа конкретному исполнителю
+model Assignment {
+    id            String           @id @default(uuid())
+    orderId       String
+    specialistId  String
+    status        AssignmentStatus @default(OFFERED)
+    // Условия на момент предложения
+    price         Decimal          @db.Decimal(12, 2)
+    deadlineDays  Int
+    declineReason String?
+    // Расчётные метрики подбора
+    score         Float?
+    aiReason      String?
+    offeredAt     DateTime         @default(now())
+    // 24 часа на ответ
+    expiresAt     DateTime
+    // 6 часов на оспаривание
+    disputeUntil  DateTime
+    respondedAt   DateTime?
+    createdAt     DateTime         @default(now())
+
+    order      Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id])
+    dispute    PriceDispute?
+
+    @@index([orderId, specialistId])
+    @@index([specialistId, status])
+    @@index([status, expiresAt])
+}
+
+// Оспаривание цены/дедлайна
+model PriceDispute {
+    id            String        @id @default(uuid())
+    assignmentId  String        @unique
+    orderId       String
+    proposedPrice Decimal?      @db.Decimal(12, 2)
+    proposedDays  Int?
+    reason        String
+    status        DisputeStatus @default(PENDING)
+    // Решение модератора
+    finalPrice    Decimal?      @db.Decimal(12, 2)
+    finalDays     Int?
+    moderatorNote String?
+    createdAt     DateTime      @default(now())
+    resolvedAt    DateTime?
+
+    assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+    order      Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    @@index([status])
+}
+
+model Escrow {
+    id         String       @id @default(uuid())
+    orderId    String       @unique
+    amount     Decimal      @db.Decimal(12, 2)
+    status     EscrowStatus @default(CREATED)
+    heldAt     DateTime?
+    releasedAt DateTime?
+    createdAt  DateTime     @default(now())
+
+    order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Transaction {
+    id        String   @id @default(uuid())
+    orderId   String
+    type      TxType
+    amount    Decimal  @db.Decimal(12, 2)
+    note      String?
+    createdAt DateTime @default(now())
+
+    order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    @@index([orderId, createdAt])
+}
+
+// Сдача работы: zip в S3
+model Delivery {
+    id           String         @id @default(uuid())
+    orderId      String
+    attempt      Int
+    status       DeliveryStatus @default(UPLOADING)
+    storageKey   String
+    fileName     String
+    sizeBytes    Int
+    comment      String?
+    scanResult   String?
+    aiVerdict    String?
+    aiNotes      Json?
+    rejectReason String?
+    createdAt    DateTime       @default(now())
+    updatedAt    DateTime       @updatedAt
+
+    order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    @@index([orderId, createdAt])
+    @@index([status])
+}
+
+model TrainingRequest {
+    id           String         @id @default(uuid())
+    orderId      String         @unique
+    traineeName  String
+    traineePhone String
+    status       TrainingStatus @default(PENDING)
+    adminNote    String?
+    createdAt    DateTime       @default(now())
+    completedAt  DateTime?
+
+    order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    @@index([status])
+}
+
+// Отзыв бизнеса о платформе
+model Review {
+    id           String   @id @default(uuid())
+    businessId   String
+    orderId      String?  @unique
+    rating       Int
+    comment      String?
+    allowContact Boolean  @default(false)
+    contactPhone String?
+    approved     Boolean  @default(false)
+    createdAt    DateTime @default(now())
+
+    business BusinessProfile @relation(fields: [businessId], references: [id])
+    order    Order?          @relation(fields: [orderId], references: [id])
+
+    @@index([approved, createdAt])
+}
+
+// История событий по заказу (показывается на странице заказа)
+model OrderEvent {
+    id        String   @id @default(uuid())
+    orderId   String
+    type      String
+    message   String
+    data      Json?
+    createdAt DateTime @default(now())
+
+    order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+    @@index([orderId, createdAt])
+}
+
+model DisciplineEvent {
+    id           String         @id @default(uuid())
+    specialistId String
+    type         DisciplineType
+    orderId      String?
+    note         String?
+    // Срок действия варна — 90 дней
+    expiresAt    DateTime?
+    createdAt    DateTime       @default(now())
+
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+
+    @@index([specialistId, type, createdAt])
+}
+
+model CoefficientLog {
+    id           String   @id @default(uuid())
+    specialistId String
+    orderId      String?
+    delta        Float
+    before       Float
+    after        Float
+    reason       String
+    createdAt    DateTime @default(now())
+
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+
+    @@index([specialistId, createdAt])
+}
+
+model Appeal {
+    id           String       @id @default(uuid())
+    specialistId String
+    text         String
+    status       AppealStatus @default(PENDING)
+    adminNote    String?
+    createdAt    DateTime     @default(now())
+    resolvedAt   DateTime?
+
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+
+    @@index([status])
+}

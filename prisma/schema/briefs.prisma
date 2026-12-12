@@ -1,0 +1,72 @@
+// Бриф разработчика: ответы, вопросы ИИ, итог
+model SpecialistBrief {
+    id            String      @id @default(uuid())
+    specialistId  String      @unique
+    status        BriefStatus @default(DRAFT)
+    baseAnswers   Json        @default("[]") // [{ key, question, answer }]
+    aiQuestions   Json        @default("[]") // [{ id, question, answer }]
+    aiSummary     String?
+    aiScore       Float?
+    aiExplanation String?
+    createdAt     DateTime    @default(now())
+    updatedAt     DateTime    @updatedAt
+
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+}
+
+// Бриф бизнеса — одна заявка на внедрение. Бизнес может иметь много брифов
+model BusinessBrief {
+    id           String      @id @default(uuid())
+    businessId   String
+    status       BriefStatus @default(DRAFT)
+    baseAnswers  Json        @default("[]")
+    aiQuestions  Json        @default("[]")
+    needTraining Boolean     @default(false) // Нужно ли обучение сотрудника
+    traineeName  String?
+    traineePhone String?
+    createdAt    DateTime    @default(now())
+    updatedAt    DateTime    @updatedAt
+
+    business  BusinessProfile @relation(fields: [businessId], references: [id])
+    solutions Solution[]
+    order     Order?
+
+    @@index([businessId, status])
+}
+
+// Вариант решения, предложенный ИИ
+model Solution {
+    id              String   @id @default(uuid())
+    briefId         String
+    title           String
+    description     String
+    expectedBenefit String
+    difficulty      Float // Сложность 0..1
+    // Отрезок и под-отрезок коэффициента
+    rangeFrom       Float
+    rangeTo         Float
+    subFrom         Float
+    subTo           Float
+    price           Decimal  @db.Decimal(12, 2)
+    deadlineDays    Int
+    technicalSpec   String
+    skillSlugs      String[]
+    createdAt       DateTime @default(now())
+
+    brief BusinessBrief @relation(fields: [briefId], references: [id], onDelete: Cascade)
+
+    @@index([briefId])
+}
+
+// Журнал обращений к ИИ
+model LlmLog {
+    id        String   @id @default(uuid())
+    role      LlmRole
+    purpose   String
+    request   Json
+    response  Json?
+    error     String?
+    createdAt DateTime @default(now())
+
+    @@index([role, purpose, createdAt])
+}

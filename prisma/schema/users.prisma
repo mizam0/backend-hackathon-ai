@@ -1,0 +1,147 @@
+model User {
+    id            String    @id @default(uuid())
+    email         String    @unique
+    passwordHash  String?
+    name          String?
+    phone         String?
+    role          Role
+    emailVerified Boolean   @default(false)
+    about         String    @default("")
+    createdAt     DateTime  @default(now())
+    updatedAt     DateTime  @updatedAt
+    deletedAt     DateTime?
+
+    businessProfile   BusinessProfile?
+    specialistProfile SpecialistProfile?
+}
+
+model Admin {
+    id           String   @id @default(uuid())
+    login        String   @unique
+    passwordHash String
+    createdAt    DateTime @default(now())
+}
+
+model BusinessProfile {
+    id          String   @id @default(uuid())
+    userId      String   @unique
+    companyName String?
+    contactInfo String?
+    createdAt   DateTime @default(now())
+    updatedAt   DateTime @updatedAt
+
+    user    User            @relation(fields: [userId], references: [id])
+    briefs  BusinessBrief[]
+    orders  Order[]
+    reviews Review[]
+}
+
+model SpecialistProfile {
+    id                 String             @id @default(uuid())
+    userId             String             @unique
+    specialistType     SpecialistType     @default(INDIVIDUAL)
+    displayName        String?
+    contact            String?
+    description        String?
+    isAvailable        Boolean            @default(true)
+    // Коэффициент крутости 0..1 (ИИ даёт максимум 0.8)
+    coefficient        Float              @default(0)
+    completedOrders    Int                @default(0)
+    lastOrderAt        DateTime?
+    // Дисциплина
+    skipCounter        Int                @default(0)
+    isBanned           Boolean            @default(false)
+    bannedAt           DateTime?
+    nextAppealAt       DateTime?
+    // Верификация
+    verificationStatus VerificationStatus @default(NONE)
+    createdAt          DateTime           @default(now())
+    updatedAt          DateTime           @updatedAt
+
+    user           User                    @relation(fields: [userId], references: [id])
+    skills         SpecialistSkill[]
+    links          PortfolioLink[]
+    brief          SpecialistBrief?
+    verification   SpecialistVerification?
+    assignments    Assignment[]
+    orders         Order[]
+    disciplines    DisciplineEvent[]
+    coefficientLog CoefficientLog[]
+    appeals        Appeal[]
+
+    @@index([isAvailable, isBanned])
+    @@index([coefficient])
+}
+
+model SkillCategory {
+    id     String  @id @default(uuid())
+    slug   String  @unique
+    name   String
+    order  Int     @default(0)
+    skills Skill[]
+}
+
+model Skill {
+    id         String   @id @default(uuid())
+    slug       String   @unique
+    name       String
+    categoryId String
+    createdAt  DateTime @default(now())
+
+    category    SkillCategory     @relation(fields: [categoryId], references: [id])
+    specialists SpecialistSkill[]
+
+    @@index([categoryId])
+}
+
+model SpecialistSkill {
+    specialistId String
+    skillId      String
+    level        Int    // 1 — начальный, 2 — средний, 3 — профессиональный
+
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+    skill      Skill             @relation(fields: [skillId], references: [id])
+
+    @@id([specialistId, skillId])
+    @@index([skillId, level])
+}
+
+model PortfolioLink {
+    id           String   @id @default(uuid())
+    specialistId String
+    url          String
+    createdAt    DateTime @default(now())
+
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+
+    @@index([specialistId])
+}
+
+// Верификация исполнителя: данные зависят от правовой формы
+model SpecialistVerification {
+    id             String             @id @default(uuid())
+    specialistId   String             @unique
+    legalForm      LegalForm
+    fullName       String
+    inn            String
+    ogrn           String?
+    kpp            String?
+    companyName    String?
+    legalAddress   String?
+    // Реквизиты для выплаты
+    bankName       String
+    bik            String?
+    accountNumber  String?
+    corrAccount    String?
+    phoneForPayout String?
+    // Самозанятые проверяются через API ФНС
+    fnsChecked     Boolean            @default(false)
+    status         VerificationStatus @default(PENDING)
+    rejectReason   String?
+    createdAt      DateTime           @default(now())
+    resolvedAt     DateTime?
+
+    specialist SpecialistProfile @relation(fields: [specialistId], references: [id], onDelete: Cascade)
+
+    @@index([status])
+}
