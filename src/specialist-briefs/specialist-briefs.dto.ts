@@ -70,7 +70,7 @@ export class SubmitBaseDto {
     @ApiProperty({ type: [SkillLevelDto] })
     @IsArray()
     @ArrayMinSize(1, { message: 'Выберите хотя бы один навык' })
-    @ArrayMaxSize(60)
+    @ArrayMaxSize(300)
     @ValidateNested({ each: true })
     @Type(() => SkillLevelDto)
     skills!: SkillLevelDto[];

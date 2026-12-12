@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
     IsBoolean,
     IsEnum,
@@ -25,6 +25,23 @@ export class OrdersQueryDto extends PageDto {
     @Type(() => Boolean)
     @IsBoolean()
     attention?: boolean;
+}
+
+export class SpecialistsQueryDto extends PageDto {
+    @ApiPropertyOptional({ description: 'Поиск по имени, email или id профиля' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(100)
+    search?: string;
+
+    @ApiPropertyOptional({
+        description:
+            'Только те, кому можно назначить заказ: верифицированные и не заблокированные',
+    })
+    @IsOptional()
+    @Transform(({ value }) => value === true || value === 'true')
+    @IsBoolean()
+    assignable?: boolean;
 }
 
 export class ResolveAppealDto {

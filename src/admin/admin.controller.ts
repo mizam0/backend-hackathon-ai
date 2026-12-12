@@ -22,6 +22,7 @@ import {
     ResolveAppealDto,
     ResolveRejectionDto,
     ResolveVerificationDto,
+    SpecialistsQueryDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
 
@@ -48,6 +49,15 @@ export class AdminController {
     @ApiOperation({ summary: 'Полная карточка заказа' })
     order(@Param('id', ParseUUIDPipe) id: string) {
         return this.admin.order(id);
+    }
+
+    @Get('specialists')
+    @ApiOperation({
+        summary:
+            'Список исполнителей; assignable=true — только доступные для ручного назначения',
+    })
+    specialists(@Query() q: SpecialistsQueryDto) {
+        return this.admin.specialists(q);
     }
 
     @Post('orders/:id/assign')

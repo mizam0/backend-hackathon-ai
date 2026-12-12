@@ -13,7 +13,10 @@ import type { AppConfig } from '../config/app.config';
 import { DeliveriesService } from '../deliveries/deliveries.service';
 import { DisciplineService } from '../discipline/discipline.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { OrdersQueryDto } from './admin.dto';
+import { OrdersQueryDto, SpecialistsQueryDto } from './admin.dto';
+
+const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Статусы, в которых заказу нужен человек
 const ATTENTION: OrderStatus[] = ['NEEDS_ADMIN', 'DISPUTED', 'PRICE_REVIEW'];
@@ -109,6 +112,64 @@ export class AdminService {
         });
         if (!order) throw new NotFoundException('Заказ не найден');
         return order;
+    }
+
+    // Исполнители: поиск для ручного назначения
+
+    async specialists(q: SpecialistsQueryDto) {
+        const search = q.search?.trim();
+        const where: Prisma.SpecialistProfileWhereInput = {
+            ...(q.assignable
+                ? { isBanned: false, verificationStatus: 'APPROVED' }
+                : {}),
+            ...(search
+                ? {
+                      OR: [
+                          {
+                              displayName: {
+                                  contains: search,
+                                  mode: 'insensitive',
+                              },
+                          },
+                          {
+                              user: {
+                                  email: { contains: search, mode: 'insensitive' },
+                              },
+                          },
+                          ...(UUID_RE.test(search) ? [{ id: search }] : []),
+                      ],
+                  }
+                : {}),
+        };
+        const [items, total] = await Promise.all([
+            this.prisma.specialistProfile.findMany({
+                where,
+                orderBy: [{ coefficient: 'desc' }, { createdAt: 'desc' }],
+                ...pageArgs(q),
+                select: {
+                    id: true,
+                    displayName: true,
+                    contact: true,
+                    specialistType: true,
+                    coefficient: true,
+                    completedOrders: true,
+                    isAvailable: true,
+                    isBanned: true,
+                    verificationStatus: true,
+                    user: { select: { email: true } },
+                    skills: {
+                        orderBy: { level: 'desc' },
+                        take: 6,
+                        select: {
+                            level: true,
+                            skill: { select: { slug: true, name: true } },
+                        },
+                    },
+                },
+            }),
+            this.prisma.specialistProfile.count({ where }),
+        ]);
+        return { total, items };
     }
 
     // Ручное назначение: исполнитель получает предложение как при обычном подборе
