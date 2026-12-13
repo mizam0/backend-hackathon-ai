@@ -1,0 +1,85 @@
+services:
+    db:
+        image: postgres:17-alpine
+        restart: always
+        environment:
+            POSTGRES_USER: ${DB_USER:?}
+            POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+            POSTGRES_DB: ${DB_NAME:?}
+        volumes: [pgdata:/var/lib/postgresql/data]
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+            interval: 5s
+            retries: 20
+
+    redis:
+        image: redis:7-alpine
+        restart: always
+        command: redis-server --appendonly yes
+        volumes: [redisdata:/data]
+        healthcheck:
+            test: ["CMD", "redis-cli", "ping"]
+            interval: 5s
+            retries: 20
+
+    clamav:
+        image: clamav/clamav:stable
+        restart: always
+        volumes: [clamdata:/var/lib/clamav]
+        healthcheck:
+            test: ["CMD", "clamdcheck.sh"]
+            interval: 30s
+            timeout: 10s
+            retries: 10
+            start_period: 120s
+
+    backend:
+        build:
+            context: .
+            dockerfile: Dockerfile.prod
+        restart: always
+        env_file: .env
+        environment:
+            NODE_ENV: production
+            PORT: "4000"
+            COOKIE_SECURE: "true"
+            FRONTEND_URL: ${FRONTEND_URL:?}
+            NODE_EXTRA_CA_CERTS: /app/certs/russian_trusted_ca.pem
+            DATABASE_URL: postgresql://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+            REDIS_URL: redis://redis:6379
+            CLAMAV_HOST: clamav
+            CLAMAV_PORT: "3310"
+        expose: ["4000"]
+        depends_on:
+            db:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            clamav:
+                condition: service_started
+
+    nginx:
+        image: fholzer/nginx-brotli:latest
+        restart: always
+        ports:
+            - "80:80"
+            - "443:443"
+        volumes:
+            - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+            - ./nginx/conf.prod.d:/etc/nginx/conf.d:ro
+            - ./certbot/conf:/etc/letsencrypt:ro
+            - ./certbot/www:/var/www/certbot:ro
+        depends_on:
+            - backend
+
+    certbot:
+        image: certbot/certbot:latest
+        profiles: ["certbot"]
+        volumes:
+            - ./certbot/conf:/etc/letsencrypt
+            - ./certbot/www:/var/www/certbot
+
+volumes:
+    pgdata:
+    redisdata:
+    clamdata:
