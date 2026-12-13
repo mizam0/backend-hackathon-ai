@@ -75,6 +75,17 @@ export class OrdersService {
                 specialist: {
                     select: { displayName: true, coefficient: true },
                 },
+                review: {
+                    select: {
+                        id: true,
+                        rating: true,
+                        comment: true,
+                        approved: true,
+                        createdAt: true,
+                        allowContact: true,
+                        contactPhone: true,
+                    },
+                },
                 brief: {
                     select: {
                         solutions: {
