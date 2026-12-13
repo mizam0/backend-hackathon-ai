@@ -1,8 +1,9 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
     IsEmail,
     IsIn,
+    IsOptional,
     IsString,
     Length,
     MaxLength,
@@ -53,6 +54,12 @@ export class SetPasswordDto {
     @MinLength(8, { message: 'Пароль минимум 8 символов' })
     @MaxLength(72)
     password!: string;
+
+    @ApiPropertyOptional({ description: 'Обязателен, если пароль уже задан' })
+    @IsOptional()
+    @IsString()
+    @MaxLength(72)
+    currentPassword?: string;
 }
 
 export class AdminLoginDto {

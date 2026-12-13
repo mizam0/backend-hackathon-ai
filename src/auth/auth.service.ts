@@ -105,7 +105,25 @@ export class AuthService {
         return { ok: true, role: user.role };
     }
 
-    async setPassword(userId: string, password: string) {
+    /** Первый пароль задаётся сразу, смена требует текущий пароль */
+    async setPassword(
+        userId: string,
+        password: string,
+        currentPassword?: string,
+    ) {
+        const user = await this.prisma.user.findUniqueOrThrow({
+            where: { id: userId },
+            select: { passwordHash: true },
+        });
+        if (
+            user.passwordHash &&
+            !(
+                currentPassword &&
+                (await bcrypt.compare(currentPassword, user.passwordHash))
+            )
+        ) {
+            throw new BadRequestException('Неверный текущий пароль');
+        }
         await this.prisma.user.update({
             where: { id: userId },
             data: { passwordHash: await bcrypt.hash(password, 10) },

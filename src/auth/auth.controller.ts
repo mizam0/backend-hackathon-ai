@@ -71,9 +71,12 @@ export class AuthController {
     @Post('password')
     @HttpCode(200)
     @Auth()
-    @ApiOperation({ summary: 'Задать пароль' })
+    @Throttle({ default: { limit: 5, ttl: 60_000 } })
+    @ApiOperation({
+        summary: 'Задать пароль (если пароль уже есть, нужен currentPassword)',
+    })
     setPassword(@Me() me: AuthPayload, @Body() dto: SetPasswordDto) {
-        return this.auth.setPassword(me.sub, dto.password);
+        return this.auth.setPassword(me.sub, dto.password, dto.currentPassword);
     }
 
     @Post('admin/login')
