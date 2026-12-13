@@ -97,5 +97,12 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "allowScripts": {
+    "prisma@7.10.1": true,
+    "@prisma/engines@7.10.1": true,
+    "msgpackr-extract@3.0.7": true,
+    "@scarf/scarf": false,
+    "@parcel/watcher": false
   }
 }
